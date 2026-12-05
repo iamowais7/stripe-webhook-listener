@@ -1,0 +1,260 @@
+==============================================================================
+TESTING LOG - Local Stripe-format checkout webhook integration
+==============================================================================
+Run started (UTC)  : 2026-12-05T05:55:02.376+00:00
+Run finished (UTC) : 2026-12-05T05:55:22.735+00:00
+Host               : Windows 10 / Python 3.11.4
+Listener endpoint  : POST http://127.0.0.1:8765/webhook (loopback only)
+Receiver endpoint  : POST http://127.0.0.1:8766/notify (loopback only)
+Environment        : STRIPE_WEBHOOK_SECRET=<redacted, 48 hex chars, random per run>
+                     RECEIVER_TOKEN=<redacted, 48 hex chars, random per run>
+                     RECEIVER_URL=http://127.0.0.1:8766/notify
+                     DEDUP_DB_PATH=<repo>/dedup_state.sqlite3
+State              : fresh (receipts.jsonl, dedup DB and *.flag deleted with servers stopped)
+Runner             : python tools/run_matrix.py (executes the exact matrix commands)
+
+==============================================================================
+PRIMARY MATRIX (12 cases, listed order)
+==============================================================================
+[T01] case=valid
+  command           : python sign_and_send.py valid
+  sent_at_utc       : 2026-12-05T05:55:03.432+00:00
+  sender_output     : {"timestamp_utc": "2026-12-05T05:55:03.822696+00:00", "case": "valid", "http_status": 200, "body": "{\"status\": \"delivered\", \"event_id\": \"evt_local_001\", \"forwarded_fields\": [\"event_id\", \"session_id\", \"customer_email\", \"amount_total\", \"currency\"]}"}
+  http_status       : 200 (expected 200)
+  response_body     : {"status": "delivered", "event_id": "evt_local_001", "forwarded_fields": ["event_id", "session_id", "customer_email", "amount_total", "currency"]}
+  receipts          : 0 -> 1 (delta +1, expected +1)
+  result            : PASS
+
+[T02] case=duplicate
+  command           : python sign_and_send.py duplicate
+  sent_at_utc       : 2026-12-05T05:55:03.861+00:00
+  sender_output     : {"timestamp_utc": "2026-12-05T05:55:04.191639+00:00", "case": "duplicate", "http_status": 200, "body": "{\"status\": \"duplicate\", \"event_id\": \"evt_local_001\", \"reason\": \"event already delivered; not forwarded again\"}"}
+  http_status       : 200 (expected 200)
+  response_body     : {"status": "duplicate", "event_id": "evt_local_001", "reason": "event already delivered; not forwarded again"}
+  receipts          : 1 -> 1 (delta +0, expected +0)
+  result            : PASS
+
+[T03] case=bad_signature
+  command           : python sign_and_send.py bad_signature
+  sent_at_utc       : 2026-12-05T05:55:07.134+00:00
+  sender_output     : {"timestamp_utc": "2026-12-05T05:55:07.463547+00:00", "case": "bad_signature", "http_status": 401, "body": "{\"error\": \"invalid_signature\", \"detail\": \"signature mismatch\"}"}
+  http_status       : 401 (expected 401)
+  response_body     : {"error": "invalid_signature", "detail": "signature mismatch"}
+  receipts          : 1 -> 1 (delta +0, expected +0)
+  result            : PASS
+
+[T04] case=stale
+  command           : python sign_and_send.py stale
+  sent_at_utc       : 2026-12-05T05:55:07.481+00:00
+  sender_output     : {"timestamp_utc": "2026-12-05T05:55:07.823243+00:00", "case": "stale", "http_status": 401, "body": "{\"error\": \"invalid_signature\", \"detail\": \"timestamp outside 300-second tolerance\"}"}
+  http_status       : 401 (expected 401)
+  response_body     : {"error": "invalid_signature", "detail": "timestamp outside 300-second tolerance"}
+  receipts          : 1 -> 1 (delta +0, expected +0)
+  result            : PASS
+
+[T05] case=future
+  command           : python sign_and_send.py future
+  sent_at_utc       : 2026-12-05T05:55:07.839+00:00
+  sender_output     : {"timestamp_utc": "2026-12-05T05:55:08.194669+00:00", "case": "future", "http_status": 401, "body": "{\"error\": \"invalid_signature\", \"detail\": \"timestamp outside 300-second tolerance\"}"}
+  http_status       : 401 (expected 401)
+  response_body     : {"error": "invalid_signature", "detail": "timestamp outside 300-second tolerance"}
+  receipts          : 1 -> 1 (delta +0, expected +0)
+  result            : PASS
+
+[T06] case=malformed
+  command           : python sign_and_send.py malformed
+  sent_at_utc       : 2026-12-05T05:55:08.211+00:00
+  sender_output     : {"timestamp_utc": "2026-12-05T05:55:08.546977+00:00", "case": "malformed", "http_status": 400, "body": "{\"error\": \"malformed_json\", \"detail\": \"request body is not valid UTF-8 JSON\"}"}
+  http_status       : 400 (expected 400)
+  response_body     : {"error": "malformed_json", "detail": "request body is not valid UTF-8 JSON"}
+  receipts          : 1 -> 1 (delta +0, expected +0)
+  result            : PASS
+
+[T07] case=wrong_type
+  command           : python sign_and_send.py wrong_type
+  sent_at_utc       : 2026-12-05T05:55:08.569+00:00
+  sender_output     : {"timestamp_utc": "2026-12-05T05:55:08.903036+00:00", "case": "wrong_type", "http_status": 200, "body": "{\"status\": \"ignored\", \"event_id\": \"evt_local_001_wrong_type\", \"reason\": \"event type checkout.session.expired is not handled\"}"}
+  http_status       : 200 (expected 200)
+  response_body     : {"status": "ignored", "event_id": "evt_local_001_wrong_type", "reason": "event type checkout.session.expired is not handled"}
+  receipts          : 1 -> 1 (delta +0, expected +0)
+  result            : PASS
+
+[T08] case=unpaid
+  command           : python sign_and_send.py unpaid
+  sent_at_utc       : 2026-12-05T05:55:08.922+00:00
+  sender_output     : {"timestamp_utc": "2026-12-05T05:55:09.265619+00:00", "case": "unpaid", "http_status": 422, "body": "{\"error\": \"payment_not_paid\", \"detail\": \"payment_status is 'unpaid'\"}"}
+  http_status       : 422 (expected 422)
+  response_body     : {"error": "payment_not_paid", "detail": "payment_status is 'unpaid'"}
+  receipts          : 1 -> 1 (delta +0, expected +0)
+  result            : PASS
+
+[T09] case=mismatch
+  command           : python sign_and_send.py mismatch
+  sent_at_utc       : 2026-12-05T05:55:09.284+00:00
+  sender_output     : {"timestamp_utc": "2026-12-05T05:55:09.595540+00:00", "case": "mismatch", "http_status": 422, "body": "{\"error\": \"reference_mismatch\", \"detail\": \"amount_total does not match reference record\"}"}
+  http_status       : 422 (expected 422)
+  response_body     : {"error": "reference_mismatch", "detail": "amount_total does not match reference record"}
+  receipts          : 1 -> 1 (delta +0, expected +0)
+  result            : PASS
+
+[T10] case=missing
+  command           : python sign_and_send.py missing
+  sent_at_utc       : 2026-12-05T05:55:09.614+00:00
+  sender_output     : {"timestamp_utc": "2026-12-05T05:55:09.951894+00:00", "case": "missing", "http_status": 400, "body": "{\"error\": \"missing_field\", \"detail\": \"data.object.currency is required\"}"}
+  http_status       : 400 (expected 400)
+  response_body     : {"error": "missing_field", "detail": "data.object.currency is required"}
+  receipts          : 1 -> 1 (delta +0, expected +0)
+  result            : PASS
+
+[T11] case=receiver_failure
+  command           : python sign_and_send.py receiver_failure
+  sent_at_utc       : 2026-12-05T05:55:09.973+00:00
+  sender_output     : {"timestamp_utc": "2026-12-05T05:55:10.318187+00:00", "case": "receiver_failure", "http_status": 502, "body": "{\"error\": \"delivery_failed\", \"detail\": \"receiver responded with HTTP 503\"}"}
+  http_status       : 502 (expected 502)
+  response_body     : {"error": "delivery_failed", "detail": "receiver responded with HTTP 503"}
+  receipts          : 1 -> 1 (delta +0, expected +0)
+  result            : PASS
+
+[T12] case=timeout
+  command           : python sign_and_send.py timeout
+  sent_at_utc       : 2026-12-05T05:55:10.340+00:00
+  sender_output     : {"timestamp_utc": "2026-12-05T05:55:12.695001+00:00", "case": "timeout", "http_status": 504, "body": "{\"error\": \"delivery_timeout\", \"detail\": \"receiver did not respond within 2 seconds\"}"}
+  http_status       : 504 (expected 504)
+  response_body     : {"error": "delivery_timeout", "detail": "receiver did not respond within 2 seconds"}
+  receipts          : 1 -> 1 (delta +0, expected +0)
+  result            : PASS
+
+==============================================================================
+EXTRA CHECKS (kept separate from the 12 primary rows)
+==============================================================================
+[R0] case=duplicate after listener restart
+  command           : python sign_and_send.py duplicate
+  sent_at_utc       : 2026-12-05T05:55:06.773+00:00
+  sender_output     : {"timestamp_utc": "2026-12-05T05:55:07.112362+00:00", "case": "duplicate", "http_status": 200, "body": "{\"status\": \"duplicate\", \"event_id\": \"evt_local_001\", \"reason\": \"event already delivered; not forwarded again\"}"}
+  http_status       : 200 (expected 200)
+  response_body     : {"status": "duplicate", "event_id": "evt_local_001", "reason": "event already delivered; not forwarded again"}
+  receipts          : 1 -> 1 (delta +0, expected +0)
+  note              : listener restarted at 2026-12-05T05:55:06.254+00:00; dedup DB preserved (dedup_state.sqlite3)
+  result            : PASS
+
+[R1] case=receiver_failure --retry
+  command           : python sign_and_send.py receiver_failure --retry
+  sent_at_utc       : 2026-12-05T05:55:17.721+00:00
+  sender_output     : {"timestamp_utc": "2026-12-05T05:55:18.103393+00:00", "case": "receiver_failure", "http_status": 200, "body": "{\"status\": \"delivered\", \"event_id\": \"evt_local_002_receiver_failure\", \"forwarded_fields\": [\"event_id\", \"session_id\", \"customer_email\", \"amount_total\", \"currency\"]}"}
+  http_status       : 200 (expected 200)
+  response_body     : {"status": "delivered", "event_id": "evt_local_002_receiver_failure", "forwarded_fields": ["event_id", "session_id", "customer_email", "amount_total", "currency"]}
+  receipts          : 1 -> 2 (delta +1, expected +1)
+  note              : fault flag cleared; same event ID re-sent
+  result            : PASS
+
+[R2] case=timeout --retry
+  command           : python sign_and_send.py timeout --retry
+  sent_at_utc       : 2026-12-05T05:55:18.141+00:00
+  sender_output     : {"timestamp_utc": "2026-12-05T05:55:18.616467+00:00", "case": "timeout", "http_status": 200, "body": "{\"status\": \"delivered\", \"event_id\": \"evt_local_003_timeout\", \"forwarded_fields\": [\"event_id\", \"session_id\", \"customer_email\", \"amount_total\", \"currency\"]}"}
+  http_status       : 200 (expected 200)
+  response_body     : {"status": "delivered", "event_id": "evt_local_003_timeout", "forwarded_fields": ["event_id", "session_id", "customer_email", "amount_total", "currency"]}
+  receipts          : 2 -> 3 (delta +1, expected +1)
+  note              : fault flag cleared; same event ID re-sent
+  result            : PASS
+
+==============================================================================
+SUMMARY
+==============================================================================
+Primary matrix : 12/12 PASS
+Extra checks   : 3/3 PASS
+Final receipts.jsonl lines : 3 (expected 3: valid, receiver_failure retry, timeout retry)
+Secret scan (secret/token values searched in all captured output): PASS - not found
+Overall        : PASS
+
+==============================================================================
+NOTES
+==============================================================================
+1. Chronological execution order: T01, T02, R0 (listener restarted, dedup DB kept),
+   T03 ... T12, 5-second wait after the timeout sender returned, R1, R2.
+   R0 is listed under EXTRA CHECKS so the 12 primary rows stay separate.
+2. Fault injection: sign_and_send.py creates receiver_fail.flag / receiver_timeout.flag
+   in the working directory and deletes them on exit; --retry runs send the same event
+   ID with no flag. Failed deliveries are not recorded as completed, so retries deliver.
+3. Timeout case: the receiver sleeps 4 s; the listener aborts at its 2-second timeout
+   and answers 504. When the receiver later writes its delayed 503 to the closed socket,
+   Windows raises ConnectionAbortedError (WinError 10053), which the supplied receiver.py
+   does not catch (it only catches BrokenPipeError/ConnectionResetError), so a traceback
+   appears in the receiver log below. This is expected evidence of the timeout, not a
+   listener defect; no receipt was written. The supplied receiver was left unmodified.
+4. Receipt delta = receipts.jsonl line count after the command minus before it.
+5. Response bodies contain no secrets; signature header values are never logged.
+
+==============================================================================
+DELIVERY RECEIPTS (receipts.jsonl written by receiver.py)
+==============================================================================
+{"received_at": 1796450103.803305, "notification": {"event_id": "evt_local_001", "session_id": "cs_local_001", "customer_email": "contact1@example.invalid", "amount_total": 15000, "currency": "inr"}}
+{"received_at": 1796450118.092684, "notification": {"event_id": "evt_local_002_receiver_failure", "session_id": "cs_local_002", "customer_email": "contact2@example.invalid", "amount_total": 30000, "currency": "inr"}}
+{"received_at": 1796450118.5974915, "notification": {"event_id": "evt_local_003_timeout", "session_id": "cs_local_003", "customer_email": "contact3@example.invalid", "amount_total": 45000, "currency": "inr"}}
+
+==============================================================================
+LISTENER LOG (UTC; signatures and tokens are never logged)
+==============================================================================
+2026-12-05T05:55:03.309Z INFO listening on http://127.0.0.1:8765/webhook receiver_url=http://127.0.0.1:8766/notify dedup_db=C:/Freelance/SkillNexa_0bamD7kYbtBsGd27yN2q_Stripe_Webhook_Integration_v01 (26)/stripe-webhook-listener/dedup_state.sqlite3 reference=checkout_transactions.csv
+2026-12-05T05:55:03.818Z INFO event=evt_local_001 session=cs_local_001 outcome=delivered status=200
+2026-12-05T05:55:03.818Z INFO access 127.0.0.1 "POST /webhook HTTP/1.1" 200
+2026-12-05T05:55:04.191Z INFO event=evt_local_001 outcome=duplicate status=200
+2026-12-05T05:55:04.191Z INFO access 127.0.0.1 "POST /webhook HTTP/1.1" 200
+2026-12-05T05:55:06.662Z INFO listening on http://127.0.0.1:8765/webhook receiver_url=http://127.0.0.1:8766/notify dedup_db=C:/Freelance/SkillNexa_0bamD7kYbtBsGd27yN2q_Stripe_Webhook_Integration_v01 (26)/stripe-webhook-listener/dedup_state.sqlite3 reference=checkout_transactions.csv
+2026-12-05T05:55:07.112Z INFO event=evt_local_001 outcome=duplicate status=200
+2026-12-05T05:55:07.112Z INFO access 127.0.0.1 "POST /webhook HTTP/1.1" 200
+2026-12-05T05:55:07.461Z WARNING event=- outcome=rejected status=401 error=invalid_signature detail=signature mismatch
+2026-12-05T05:55:07.461Z INFO access 127.0.0.1 "POST /webhook HTTP/1.1" 401
+2026-12-05T05:55:07.820Z WARNING event=- outcome=rejected status=401 error=invalid_signature detail=timestamp outside 300-second tolerance
+2026-12-05T05:55:07.820Z INFO access 127.0.0.1 "POST /webhook HTTP/1.1" 401
+2026-12-05T05:55:08.193Z WARNING event=- outcome=rejected status=401 error=invalid_signature detail=timestamp outside 300-second tolerance
+2026-12-05T05:55:08.193Z INFO access 127.0.0.1 "POST /webhook HTTP/1.1" 401
+2026-12-05T05:55:08.546Z WARNING event=- outcome=rejected status=400 error=malformed_json detail=request body is not valid UTF-8 JSON
+2026-12-05T05:55:08.546Z INFO access 127.0.0.1 "POST /webhook HTTP/1.1" 400
+2026-12-05T05:55:08.900Z INFO event=evt_local_001_wrong_type type=checkout.session.expired outcome=ignored status=200
+2026-12-05T05:55:08.900Z INFO access 127.0.0.1 "POST /webhook HTTP/1.1" 200
+2026-12-05T05:55:09.264Z WARNING event=evt_local_004_unpaid outcome=rejected status=422 error=payment_not_paid detail=payment_status is 'unpaid'
+2026-12-05T05:55:09.264Z INFO access 127.0.0.1 "POST /webhook HTTP/1.1" 422
+2026-12-05T05:55:09.593Z WARNING event=evt_local_001_mismatch outcome=rejected status=422 error=reference_mismatch detail=amount_total does not match reference record
+2026-12-05T05:55:09.593Z INFO access 127.0.0.1 "POST /webhook HTTP/1.1" 422
+2026-12-05T05:55:09.949Z WARNING event=evt_local_001_missing outcome=rejected status=400 error=missing_field detail=data.object.currency is required
+2026-12-05T05:55:09.949Z INFO access 127.0.0.1 "POST /webhook HTTP/1.1" 400
+2026-12-05T05:55:10.318Z WARNING event=evt_local_002_receiver_failure outcome=rejected status=502 error=delivery_failed detail=receiver responded with HTTP 503
+2026-12-05T05:55:10.318Z INFO access 127.0.0.1 "POST /webhook HTTP/1.1" 502
+2026-12-05T05:55:12.695Z WARNING event=evt_local_003_timeout outcome=rejected status=504 error=delivery_timeout detail=receiver did not respond within 2 seconds
+2026-12-05T05:55:12.695Z INFO access 127.0.0.1 "POST /webhook HTTP/1.1" 504
+2026-12-05T05:55:18.099Z INFO event=evt_local_002_receiver_failure session=cs_local_002 outcome=delivered status=200
+2026-12-05T05:55:18.099Z INFO access 127.0.0.1 "POST /webhook HTTP/1.1" 200
+2026-12-05T05:55:18.613Z INFO event=evt_local_003_timeout session=cs_local_003 outcome=delivered status=200
+2026-12-05T05:55:18.616Z INFO access 127.0.0.1 "POST /webhook HTTP/1.1" 200
+
+==============================================================================
+RECEIVER LOG (supplied receiver.py, stdlib access log, local time)
+==============================================================================
+127.0.0.1 - - [05/Dec/2026 11:25:03] "POST /notify HTTP/1.1" 200 -
+127.0.0.1 - - [05/Dec/2026 11:25:10] "POST /notify HTTP/1.1" 503 -
+127.0.0.1 - - [05/Dec/2026 11:25:14] "POST /notify HTTP/1.1" 503 -
+----------------------------------------
+Exception occurred during processing of request from ('127.0.0.1', 61587)
+Traceback (most recent call last):
+  File "C:/msys64/mingw64/lib/python3.11/socketserver.py", line 691, in process_request_thread
+    self.finish_request(request, client_address)
+  File "C:/msys64/mingw64/lib/python3.11/socketserver.py", line 361, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+  File "C:/msys64/mingw64/lib/python3.11/socketserver.py", line 755, in __init__
+    self.handle()
+  File "C:/msys64/mingw64/lib/python3.11/http/server.py", line 436, in handle
+    self.handle_one_request()
+  File "C:/msys64/mingw64/lib/python3.11/http/server.py", line 424, in handle_one_request
+    method()
+  File "C:/Freelance/SkillNexa_0bamD7kYbtBsGd27yN2q_Stripe_Webhook_Integration_v01 (26)/stripe-webhook-listener/receiver.py", line 15, in do_POST
+    try: return self.reply(503, {'error':'delayed failure'})
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:/Freelance/SkillNexa_0bamD7kYbtBsGd27yN2q_Stripe_Webhook_Integration_v01 (26)/stripe-webhook-listener/receiver.py", line 9, in reply
+    body = json.dumps(data).encode(); self.send_response(code); self.send_header('Content-Type','application/json'); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body)
+                                                                                                                                                                                            ^^^^^^^^^^^^^^^^^^^^^^
+  File "C:/msys64/mingw64/lib/python3.11/socketserver.py", line 834, in write
+    self._sock.sendall(b)
+ConnectionAbortedError: [WinError 10053] An established connection was aborted by the software in your host machine
+----------------------------------------
+127.0.0.1 - - [05/Dec/2026 11:25:18] "POST /notify HTTP/1.1" 200 -
+127.0.0.1 - - [05/Dec/2026 11:25:18] "POST /notify HTTP/1.1" 200 -
